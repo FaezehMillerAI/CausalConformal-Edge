@@ -64,7 +64,7 @@ Recent smart-grid work has focused on deep forecasting and learning-based contro
   \item \textbf{Uncertified dispatch violates voltage limits.} Predict-then-optimize (PtO) pipelines treat point forecasts as exact. Even modest errors allow a controller to predict 1.049~p.u. and skip action when true AC voltage exceeds 1.05~p.u. Static offline conformal bounds also break because distribution shifts violate data exchangeability \cite{gibbs2021adaptive,barber2023conformal}.
 \end{enumerate}
 
-\textbf{Problem Statement.} We address the following operational problem faced by distribution system operators: given only local, strictly causal edge telemetry (short-term weather, lagged net load, and potentially unstable behavioral proxies) plus prior-step voltage feedback, compute sub-millisecond smart-inverter reactive power and minimal PV curtailment commands on an IoT edge gateway that keep all monitored feeder buses inside IEEE~1547 limits (0.95 to 1.05~p.u.) with violation frequency bounded near a chosen risk level $\alpha$, even when PV penetration, cooling load, EV demand, and proxy correlations shift abruptly, without cloud round-trips or Gaussian residual assumptions.
+\textbf{Problem Statement.} We address a practical problem for distribution operators: using only local causal telemetry (short-term weather, lagged net load, and potentially unstable proxies) plus prior-step voltage feedback, compute sub-millisecond inverter reactive power and minimal PV curtailment commands on an IoT edge gateway that keep all monitored buses inside 0.95 to 1.05~p.u.\ with violation frequency near target $\alpha$, even under abrupt PV, load, EV, and proxy shifts, without cloud round-trips or Gaussian assumptions.
 
 \textbf{CausalConformal-Edge} addresses all three requirements in one lightweight pipeline. Instead of feeding raw black-box forecasts straight into an optimizer, it suppresses unstable spurious proxies during multi-environment training, maps forecast errors into a single scalar voltage-space score, adapts that radius online as grid errors drift, and enforces IEEE~1547 voltage limits across the entire uncertainty tube.
 
@@ -109,7 +109,7 @@ Fig.~\ref{fig:arch} illustrates the closed-loop gateway pipeline. At each 15-min
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.90\textwidth]{../results/figures/fig1_architecture.pdf}
+\includegraphics[width=0.84\textwidth]{../results/figures/fig1_architecture.pdf}
 \caption{Overview of CausalConformal-Edge on an IoT edge gateway at 15-minute intervals. (1) \emph{Invariant load forecast}: a soft gate $g$ trained with multi-environment IRM routes stable physical features (blue) to the invariant branch producing $\hat{y}_t$ and shifts unstable spurious proxies (orange) to an auxiliary branch discarded at test time. (2) \emph{Voltage-space ACI}: a 48-step rolling window of past voltage errors adapts the safety radius $q_t$ online using feedback $v_{t-1}$. (3) \emph{LinDistFlow control}: a warm-started QP moves worst-case bus voltage intervals (Before) back inside $[0.95, 1.05]$~p.u. (After), prioritizing reactive power first and sending dispatch command $u_t^*$ to smart inverters on the AC feeder.}
 \label{fig:arch}
 \end{figure*}
@@ -266,7 +266,7 @@ PatchTST + Off-CP & 48.6 & 24.7 & 19.9 & 1.31 & 0.00 & 0.09 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.80\columnwidth]{../results/figures/fig4_edge_efficiency.pdf}
+\includegraphics[width=0.72\columnwidth]{../results/figures/fig4_edge_efficiency.pdf}
 \caption{Edge deployability trade-off on IEEE~33-bus under shift. Bubble area reflects model size (KB). CausalConformal-Edge stays below the 5\% safety target using 30~KB and 0.46~ms per step.}
 \label{fig:edge}
 \end{figure}
