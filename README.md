@@ -4,7 +4,7 @@ Code, data generators, experiment results, figures, and IEEE 6-page LaTeX source
 
 **CausalConformal-Edge: Distribution-Shift-Resilient and Safety-Certified Voltage Control for Smart Distribution Grids at the IoT Edge**
 
-Authors: Faezeh Safari (Department of Computer Science, University of Exeter) and Abdolah Chalechale\* (Department of Computer Engineering, Razi University).
+Authors: Faezeh Safari (Department of Computer Science, University of Exeter) and Abdolah Chalechale (Department of Computer Engineering, Razi University).
 
 Target venue: 10th International Conference on Smart Cities, Internet of Things and Applications (SCIoT 2027).
 
