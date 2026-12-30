@@ -1,4 +1,4 @@
-\documentclass[conference]{IEEEtran}
+\documentclass[conference,a4paper]{IEEEtran}
 \IEEEoverridecommandlockouts
 
 \usepackage{cite}
@@ -109,7 +109,7 @@ Fig.~\ref{fig:arch} illustrates the closed-loop gateway pipeline. At each 15-min
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.84\textwidth]{../results/figures/fig1_architecture.pdf}
+\includegraphics[width=0.86\textwidth]{../results/figures/fig1_architecture.pdf}
 \caption{Overview of CausalConformal-Edge on an IoT edge gateway at 15-minute intervals. (1) \emph{Invariant load forecast}: a soft gate $g$ trained with multi-environment IRM routes stable physical features (blue) to the invariant branch producing $\hat{y}_t$ and shifts unstable spurious proxies (orange) to an auxiliary branch discarded at test time. (2) \emph{Voltage-space ACI}: a 48-step rolling window of past voltage errors adapts the safety radius $q_t$ online using feedback $v_{t-1}$. (3) \emph{LinDistFlow control}: a warm-started QP moves worst-case bus voltage intervals (Before) back inside $[0.95, 1.05]$~p.u. (After), prioritizing reactive power first and sending dispatch command $u_t^*$ to smart inverters on the AC feeder.}
 \label{fig:arch}
 \end{figure*}
@@ -219,7 +219,7 @@ w/o Safe-Proj (Causal + PtO) & 26.1 $\pm$ 1.9 & n/a & 0.0 & 27.7 $\pm$ 2.4 & 7.6
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.82\columnwidth]{../results/figures/fig2_shift_trajectory.pdf}
+\includegraphics[width=0.80\columnwidth]{../results/figures/fig2_shift_trajectory.pdf}
 \caption{IEEE~33-bus trajectory across shift onset (seed 42). (a) Feeder min/max AC voltage envelope across 32 monitored buses. (b) Twelve-hour rolling coverage of static Offline-CP vs.\ online ACI (target 95\%).}
 \label{fig:traj}
 \end{figure}
@@ -231,7 +231,7 @@ The learned gates in Fig.~\ref{fig:ablation}(b) also act as a pre-deployment aud
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.73\textwidth]{../results/figures/fig3_ablation_comparison.pdf}
+\includegraphics[width=0.74\textwidth]{../results/figures/fig3_ablation_comparison.pdf}
 \caption{IEEE~33-bus ablations and interpretability (3 seeds). (a) Step voltage violation rate under shift vs.\ the 5\% target $\alpha$. (b) Learned causal gates separating physical drivers (green) from spurious proxies (orange).}
 \label{fig:ablation}
 \end{figure*}

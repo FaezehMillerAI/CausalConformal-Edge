@@ -1,12 +1,12 @@
-# CausalConformal-Edge (SCIoT 2027)
+# CausalConformal-Edge (ECISS 2027)
 
-Code, data generators, experiment results, figures, and IEEE 6-page LaTeX source for:
+Code, data generators, experiment results, figures, and IEEE 6-page A4 LaTeX source for:
 
 **CausalConformal-Edge: Distribution-Shift-Resilient and Safety-Certified Voltage Control for Smart Distribution Grids at the IoT Edge**
 
 Authors: Faezeh Safari (Department of Computer Science, University of Exeter) and Abdolah Chalechale (Department of Computer Engineering, Razi University).
 
-Target venue: 10th International Conference on Smart Cities, Internet of Things and Applications (SCIoT 2027).
+Target venue: 1st International Conference on Electrical, Computer, Intelligent and Sustainable Systems (ECISS 2027), Amirkabir University of Technology (IEEE ID: 73400, ISC: 05260-86735).
 
 Repository: https://github.com/FaezehMillerAI/CausalConformal-Edge
 
