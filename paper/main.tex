@@ -1,0 +1,283 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{balance}
+\usepackage{url}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue
+}
+
+\setlength{\textfloatsep}{6.5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5.5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{1pt}
+\setlength{\abovedisplayskip}{4pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{4pt plus 1pt minus 1pt}
+
+\begin{document}
+
+\title{CausalConformal-Edge: Distribution-Shift-Resilient and Safety-Certified Voltage Control for Smart Distribution Grids at the IoT Edge}
+
+\author{
+\IEEEauthorblockN{Faezeh Safari}
+\IEEEauthorblockA{Department of Computer Science\\
+University of Exeter\\
+England, United Kingdom\\
+Email: f.safari@exeter.ac.uk}
+\and
+\IEEEauthorblockN{Abdolah Chalechale\textsuperscript{*}}
+\IEEEauthorblockA{Department of Computer Engineering\\
+Razi University\\
+Kermanshah, Iran\\
+Email: chalechaleh@razi.ac.ir\\
+\textsuperscript{*}Corresponding author.}
+}
+
+\maketitle
+
+\begin{abstract}
+Distribution feeders are seeing rapid growth in behind-the-meter rooftop solar, cooling loads, and evening electric vehicle (EV) charging. These shifts create midday overvoltage and evening undervoltage that threaten power quality and assets. Standard deep-learning controllers fail under such shifts for two connected reasons: they latch onto spurious correlations (such as tariff schedules or mobility proxies) that break when habits change, and they pass point forecasts straight to an optimizer without a safety margin. We present \emph{CausalConformal-Edge}, a compact three-stage framework built for real-time IoT edge gateways. It pairs (1) a gated causal invariant encoder trained across multiple environments to isolate stable physical drivers from spurious proxies, (2) a scalar voltage-space Adaptive Conformal Inference (ACI) layer that tracks non-stationary voltage errors online without Gaussian assumptions, and (3) a warm-started LinDistFlow safe projection enforcing IEEE~1547 limits of 0.95 to 1.05~p.u. Evaluated with exact nonlinear AC power flow across three seeds on the IEEE~33-bus feeder and the 179-bus MV Oberrhein grid, CausalConformal-Edge lowers shift forecast RMSE from 43.5\% (PatchTST) and 38.8\% (CNN-BiLSTM) to 26.1\% on IEEE~33-bus, holds 92.2\% empirical coverage while static conformal prediction collapses to 29.8\%, and cuts step voltage violations from 27.8\% (no control) and 15.9\% (IEEE~1547 droop) to 3.4\%, using a 30~KB model and 0.46~ms per step on one CPU thread.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Smart distribution grids, IoT edge computing, voltage control, causal invariant learning, conformal prediction, distribution shift.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Electric distribution feeders are moving from passive one-way lines to active networks shaped by behind-the-meter distributed energy resources (DERs). Midday rooftop photovoltaic (PV) output drives bus voltages above 1.05~p.u., while heat-driven cooling demand and evening electric vehicle (EV) charging pull voltages below 0.95~p.u. Replacing cables and transformers to absorb these swings is slow and costly. Software-based voltage control using smart inverters and IoT edge gateways offers a far faster path, but only if the controller stays safe when real conditions deviate from past training data.
+
+Recent smart-grid work has focused on deep forecasting and learning-based control \cite{cao2024physics,beichter2024decision,chen2025global}, including patched transformers \cite{nie2023patchtst} and foundation time-series models \cite{ansari2024chronos}. These models excel on stationary benchmarks \cite{meinecke2020simbench}, yet real feeders do not stay stationary. Utilities revise time-of-use (TOU) tariffs, heatwaves push demand past past records, cloud fronts trigger steep solar ramps, and EV adoption grows rapidly. Under such shifts, two failures compound each other:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Spurious shortcuts break forecasts.} Models trained with empirical risk minimization (ERM) exploit any feature correlated with load in training, including behavioral proxies such as tariff flags or neighborhood mobility. When tariffs or schedules shift, those proxies stop working and forecast error surges.
+  \item \textbf{Uncertified dispatch violates voltage limits.} Predict-then-optimize (PtO) pipelines treat point forecasts as exact. Even modest errors allow a controller to predict 1.049~p.u. and skip action when true AC voltage exceeds 1.05~p.u. Static offline conformal bounds also break because distribution shifts violate data exchangeability \cite{gibbs2021adaptive,barber2023conformal}.
+\end{enumerate}
+
+These gaps explain why utilities still hesitate to replace conservative local droop curves \cite{ieee1547} with machine learning. A practical AI edge controller must identify which inputs stay valid across regimes, estimate current worst-case voltage error without fragile distributional assumptions, and compute safe inverter actions within milliseconds locally.
+
+\textbf{CausalConformal-Edge} addresses all three requirements in one lightweight pipeline. Instead of feeding raw black-box forecasts straight into an optimizer, it suppresses unstable spurious proxies during multi-environment training, maps forecast errors into a single scalar voltage-space score, adapts that radius online as grid errors drift, and enforces IEEE~1547 voltage limits across the entire uncertainty tube.
+
+\textbf{Significance and Contributions.} Rather than chasing marginal gains on stationary splits, this work targets the central barrier to AI adoption in power distribution: certified safety under sudden regime shifts on constrained IoT hardware. Our contributions are:
+\begin{itemize}
+  \setlength{\itemsep}{1pt}
+  \item \textbf{Causal invariant edge encoder.} A 30~KB dual-branch gated network trained with invariant risk minimization (IRM) \cite{arjovsky2019invariant}, latent orthogonality, and a thresholded slope-stability penalty automatically gates out the tariff proxy (weight 0.03) while keeping physical drivers active, cutting IEEE~33-bus shift RMSE to 26.1\% vs.\ 43.5\% (PatchTST) and 38.8\% (CNN-BiLSTM).
+  \item \textbf{Scalar voltage-space ACI.} Mapping net-load errors through the LinDistFlow sensitivity matrix yields one observable worst-case voltage score, avoiding $K$-way union-bound conservatism. Online ACI holds coverage at 92.2\% (IEEE~33-bus) and 92.1\% (MV Oberrhein), while static conformal prediction drops to 29.8\% and 24.7\%.
+  \item \textbf{Sub-millisecond safe projection.} A warm-started LinDistFlow quadratic program (QP) enforces 0.95 to 1.05~p.u. over the conformal tube, prioritizing reactive power over PV curtailment. Full inference plus control takes 0.46~ms/step on IEEE~33-bus and 0.61~ms/step on 179-bus MV Oberrhein on one CPU thread.
+  \item \textbf{Reproducible multi-grid benchmark.} All baselines, damped IEEE~1547 droop, and three ablations are evaluated under exact nonlinear AC power flow in \emph{pandapower} \cite{thurner2018pandapower} over three random seeds.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Distribution Voltage Control.} Classical regulation relies on linearized radial power flow (LinDistFlow \cite{baran1989optimal}) and local Volt-VAR droop curves defined in IEEE~1547-2018 \cite{ieee1547}. Local droop needs no communication, but fixed slopes can leave violations on stressed feeders. Recent studies develop distributed online optimization for fast PV swings \cite{wang2023distributed}, reactive power sharing under voltage bounds \cite{abdolmaleki2024distributed}, and constrained demand response \cite{zhao2023optimizing}, yet typically depend on accurate real-time measurements or reliable short-term forecasts.
+
+\textbf{Deep Forecasting and Decision-Focused Control.} CNN-BiLSTM hybrids remain popular baselines in applied smart-grid papers, while PatchTST \cite{nie2023patchtst} and Chronos \cite{ansari2024chronos} raise accuracy on benchmark datasets \cite{meinecke2020simbench}. On the IoT edge side, recent studies explore federated DER and energy forecasting \cite{venkataramanan2023der,badr2023privacy}, fault-tolerant privacy mechanisms \cite{chang2024practical}, and resilient distributed grid coordination \cite{liu2025byzantine}. Standard ERM training, however, optimizes average prediction error rather than downstream safety. Physics-informed graphical DRL \cite{cao2024physics}, decision-focused forecast retraining \cite{beichter2024decision}, and neural ODEs for resilience \cite{chen2025global} better align learning with grid objectives, yet remain sensitive to out-of-distribution shifts and spurious correlations.
+
+\textbf{Causal Invariance and Online Conformal Prediction.} Building on invariant causal prediction \cite{peters2016causal}, IRM \cite{arjovsky2019invariant} seeks representations whose optimal predictor stays invariant across training environments. Conformal prediction gives distribution-free coverage under exchangeability; to handle dynamic time series, prior works developed sequential residual calibration \cite{xu2021conformal} and adaptive time-series conformal methods \cite{zaffran2022adaptive}. Gibbs and Cand\`es \cite{gibbs2021adaptive} proposed Adaptive Conformal Inference (ACI) to track non-stationary shifts online, and Barber et al.\ \cite{barber2023conformal} established weighted conformal bounds beyond exchangeability. CausalConformal-Edge unifies these ideas in a compact loop tailored to IoT edge gateways (Table~\ref{tab:related_gap}).
+
+\begin{table}[t]
+\centering
+\caption{Qualitative Comparison With Representative Approaches}
+\label{tab:related_gap}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method Family & Shift & Dist.-Free & Safe & $<$1\,ms \\
+\midrule
+IEEE 1547 Droop \cite{ieee1547} & Partial & No & Soft & Yes \\
+CNN-BiLSTM / PatchTST \cite{nie2023patchtst} & No & No & No & Yes \\
+Physics-Graph DRL \cite{cao2024physics} & Partial & No & Penalty & Mod. \\
+Decision-Focused + PtO \cite{beichter2024decision} & No & No & Soft & Mod. \\
+Offline Split-CP + QP & No & Static & In-dist. & Yes \\
+\textbf{CausalConformal-Edge} & \textbf{Yes} & \textbf{Online} & \textbf{Certified} & \textbf{Yes} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Model and Methodology}
+Fig.~\ref{fig:arch} illustrates the closed-loop gateway pipeline. At each 15-minute step $t$, the gateway receives a window $X_t \in \mathbb{R}^{W \times F}$ of weather forecasts, lagged net load, and behavioral proxies, and computes inverter commands $u_t^* = (q_t^{\mathrm{inv}}, p_t^{\mathrm{curt}})$ for $K$ controlled buses to hold all $M$ monitored non-slack voltages inside $[V_{\min}, V_{\max}] = [0.95, 1.05]$~p.u.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{../results/figures/fig1_architecture.pdf}
+\caption{Overview of CausalConformal-Edge on an IoT edge gateway at 15-minute intervals. (1) \emph{Invariant load forecast}: a soft gate $g$ trained with multi-environment IRM routes stable physical features (blue) to the invariant branch producing $\hat{y}_t$ and shifts unstable spurious proxies (orange) to an auxiliary branch discarded at test time. (2) \emph{Voltage-space ACI}: a 48-step rolling window of past voltage errors adapts the safety radius $q_t$ online using feedback $v_{t-1}$. (3) \emph{LinDistFlow control}: a warm-started QP moves worst-case bus voltage intervals (Before) back inside $[0.95, 1.05]$~p.u. (After), prioritizing reactive power first and sending dispatch command $u_t^*$ to smart inverters on the AC feeder.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Linearized Feeder Sensitivity}
+Consistent with LinDistFlow \cite{baran1989optimal}, small changes in active and reactive injections around a nominal operating point map linearly to nodal voltage magnitudes via sensitivity matrices $S_p, S_q \in \mathbb{R}^{M \times K}$:
+\begin{equation}
+  v_t \approx v_{t-1}^{\mathrm{unc}} - S_p (\hat{y}_t - y_{t-1}) + S_q q_t^{\mathrm{inv}} - S_p p_t^{\mathrm{curt}},
+  \label{eq:lindistflow}
+\end{equation}
+where $y_t = p_t^{\mathrm{load}} - p_t^{\mathrm{pv}}$ is true net active load at controlled buses, $\hat{y}_t$ is its forecast, and $v_{t-1}^{\mathrm{unc}}$ is the unmitigated voltage recovered from measured $v_{t-1}$ and the prior inverter action. This form is strictly causal and needs no knowledge of background loads. Matrices $S_p, S_q$ are computed offline via small finite-difference perturbations in \emph{pandapower} \cite{thurner2018pandapower}; linearization MAE is 0.00045~p.u.\ on IEEE~33-bus and 0.00061~p.u.\ on MV Oberrhein.
+
+\subsection{Stage 1: Gated Causal Invariant Edge Encoder}
+All $F$ channels enter a lightweight dual-branch encoder without manual feature whitelisting. A learnable gate $g = \sigma(2.5\,\theta_g) \in (0,1)^F$ splits the input window into invariant and spurious streams:
+\begin{equation}
+  z_t^{\mathrm{inv}} = \Phi_{\mathrm{inv}}(X_t \odot g), \quad
+  z_t^{\mathrm{spu}} = \Phi_{\mathrm{spu}}(X_t \odot (1 - g)).
+  \label{eq:split}
+\end{equation}
+Here $\Phi_{\mathrm{inv}}$ uses two 1D convolutions (width 32) plus last-step and mean pooling into a 24-D vector, while $\Phi_{\mathrm{spu}}$ is an auxiliary branch discarded after training. Only $z_t^{\mathrm{inv}}$ drives inference via $\hat{y}_t = h_{\mathrm{inv}}(z_t^{\mathrm{inv}})$.
+
+Given $E$ training environments sharing physical dynamics but differing in spurious correlations, inspired by invariant causal prediction \cite{peters2016causal}, we fit a ridge regression $w_e$ on standardized latest-step features of each environment $e$ and compute each feature's normalized slope dispersion $d_f = \mathrm{std}_e(w_{e,f}) / (\mathrm{mean}_e(|w_{e,f}|) + 0.05)$, rescaled to $[0,1]$. Using threshold $\tau = \bar{d} + 0.35\,\mathrm{std}(d)$, we define excess instability $\tilde{d}_f = \max(0, d_f - \tau) / (1 - \tau)$ so stable physical drivers receive zero penalty while unstable proxies are gated out. Training minimizes:
+\begin{equation}
+\begin{aligned}
+  \mathcal{L} = &\frac{1}{E}\sum_{e=1}^{E} \Big( \mathcal{R}_e^{\mathrm{inv}} + 0.08\,\mathcal{R}_e^{\mathrm{spu}} + \lambda_{\mathrm{inv}}\|\nabla_{w|w=1}\mathcal{R}_e^{\mathrm{inv}}(w\hat{y})\|_2^2 \\
+  &+ \lambda_{\mathrm{orth}}\|\mathrm{Corr}(z^{\mathrm{inv}}, z^{\mathrm{spu}})\|_F^2 \Big) + \lambda_{\mathrm{stab}}\sum_{f=1}^{F} g_f^2 \tilde{d}_f^2,
+\end{aligned}
+\label{eq:causal_loss}
+\end{equation}
+with $\lambda_{\mathrm{inv}}{=}2.0$, $\lambda_{\mathrm{orth}}{=}0.15$, and $\lambda_{\mathrm{stab}}{=}0.18$. Checkpoints are selected by averaging validation MSE and worst-environment training MSE. The final network contains 7,660 parameters (29.9~KB) on IEEE~33-bus and 8,240 parameters (32.2~KB) on MV Oberrhein.
+
+\subsection{Stage 2: Voltage-Space Adaptive Conformal Inference}
+Even a causal forecaster misses sudden cloud bursts or rare load jumps. Instead of computing $K$ separate error bounds combined with a loose union bound, we project forecast error, background drift, and AC mismatch into one scalar voltage-space score:
+\begin{equation}
+  s_t = \max_{m \in \{1,\dots,M\}} \left| v_{t,m}^{\mathrm{unc}} - \hat{v}_{t,m}^{\mathrm{unc}} \right|,
+  \label{eq:score}
+\end{equation}
+where $\hat{v}_t^{\mathrm{unc}} = v_{t-1}^{\mathrm{unc}} - S_p(\hat{y}_t - y_{t-1})$ is strictly causal. Using a rolling buffer $\mathcal{B}_t$ of the last $L = 48$ scores (12 hours) seeded from validation, the gateway sets radius $q_t = \mathrm{Quantile}_{1-\alpha_t}(\mathcal{B}_t)$ (capped at $1.15\max(\mathcal{B}_t)$ when $1-\alpha_t \ge 0.992$), observes $s_t$, and applies the ACI update \cite{gibbs2021adaptive}:
+\begin{equation}
+  \alpha_{t+1} = \mathrm{clip}\!\left(\alpha_t + \gamma\left(\alpha - \mathbb{I}\{s_t > q_t\}\right),\, \alpha_{\min},\, \alpha_{\max}\right),
+  \label{eq:aci}
+\end{equation}
+with target $\alpha = 0.05$ (95\% coverage), step size $\gamma = 0.025$, and bounds $[0.005, 0.45]$. When a shift triggers misses, $\alpha_t$ drops and the tube widens; when conditions settle, $\alpha_t$ recovers to save inverter effort.
+
+\subsection{Stage 3: Conformal-Certified Safe Projection}
+With $\hat{v}_t^{+} = \hat{v}_t^{\mathrm{unc}} + q_t + \varepsilon_{\mathrm{ac}}$ and $\hat{v}_t^{-} = \hat{v}_t^{\mathrm{unc}} - q_t - \varepsilon_{\mathrm{ac}}$ ($\varepsilon_{\mathrm{ac}} = 0.0008$~p.u.), the gateway solves a soft-constrained LinDistFlow QP:
+\begin{equation}
+\begin{aligned}
+  \min_{q^{\mathrm{inv}},\, p^{\mathrm{curt}}} \;& \frac{w_q}{2}\|q^{\mathrm{inv}}\|_2^2 + w_p \mathbf{1}^\top p^{\mathrm{curt}} \\
+  &+ \frac{w_v}{2}\|[\hat{v}_t^{+} + \Delta v - V_{\max}]_+\|_2^2 \\
+  &+ \frac{w_v}{2}\|[V_{\min} - \hat{v}_t^{-} - \Delta v]_+\|_2^2 \\
+  \text{s.t.}\;& -Q_{\max} \le q^{\mathrm{inv}} \le Q_{\max}, \\
+  & 0 \le p^{\mathrm{curt}} \le \min(\hat{p}_t^{\mathrm{pv}}, P_{\max}^{\mathrm{curt}}),
+\end{aligned}
+\label{eq:qp}
+\end{equation}
+where $\Delta v = S_q q^{\mathrm{inv}} - S_p p^{\mathrm{curt}}$, $w_q = 0.02$, $w_p = 1.25$, and $w_v = 35{,}000$ (favoring reactive support before curtailment). If the tube already lies inside $[0.95, 1.05]$~p.u., the QP exits early with zero action; otherwise, warm-started L-BFGS-B solves \eqref{eq:qp} in under 0.6~ms.
+
+\textbf{Safety Remark.} By ACI tracking \cite{gibbs2021adaptive}, $\frac{1}{T}\sum_{t=1}^{T}\mathbb{I}\{s_t > q_t\}$ approaches $\alpha$ at rate $O(1/(\gamma T))$ for any bounded error sequence without Gaussian or stationarity assumptions. Whenever \eqref{eq:qp} is feasible and $s_t \le q_t$, all $M$ monitored linearized voltages remain inside $[V_{\min}, V_{\max}]$, bounding long-run violation frequency near $\alpha$ up to inverter saturation and minor AC mismatch captured by $\varepsilon_{\mathrm{ac}}$.
+
+\section{Experimental Setup}
+We evaluate using exact nonlinear AC power flow in \emph{pandapower} \cite{thurner2018pandapower} on two built-in distribution grids: (1) \textbf{IEEE~33-bus} (\texttt{case33bw}), 32 monitored buses, slack 1.012~p.u., load scale 0.68, $K = 10$ controlled PV/inverter buses ($Q_{\max} = 0.80\,P_{\mathrm{pv,cap}}$, $P_{\max}^{\mathrm{curt}} = 0.35\,P_{\mathrm{pv,cap}}$); and (2) \textbf{MV Oberrhein} (\texttt{mv\_oberrhein}), a 179-bus grid (178 monitored), slack 0.984~p.u., load scale 0.80, built-in static generators, and $K = 20$ controlled buses ($Q_{\max} = 0.90\,P_{\mathrm{pv,cap}}$).
+
+Data span 15-minute steps ($W = 16$ lookback, 4 hours) with $F = 8$ features: six physical drivers (irradiance, temperature, $\sin$/$\cos$ hour, lagged mean net load, evening EV curve) plus two spurious proxies (TOU tariff signal and neighborhood mobility). Three 10-day training environments share identical physical equations while varying base temperature (22.0 to 25.5$^\circ$C), cloud rate, and proxy correlation (+0.92, +0.78, +0.64). A 3-day validation split handles early stopping and initial calibration. Over three seeds (42, 43, 44), we test on 6-day \textbf{Normal} (in-distribution) and \textbf{Distribution Shift} episodes, where after an initial 18\% calm period the feeder faces $2.0\times$ PV penetration, frequent clouds (0.22), 30.5$^\circ$C base temperature (+45\% HVAC surge), evening EV surge (0.88), and reversed proxy correlations (-0.75 and -0.60).
+
+All neural models see the exact same 8-channel input $X_t$. Baselines include \textbf{No Control}, damped \textbf{IEEE-1547 Droop} \cite{ieee1547} (Category~B curve $0.92, 0.98, 1.02, 1.08$~p.u., damping 0.5 on closed-loop measured voltage), \textbf{CNN-BiLSTM + PtO} (11.7k params, 45.7~KB), \textbf{PatchTST + PtO} \cite{nie2023patchtst} (25.9k params, 101.2~KB, patch 4, stride 2, 2 layers), and \textbf{PatchTST + Offline-CP}. Ablations on IEEE~33-bus Shift remove one module each: \emph{w/o Causal} (ERM + ACI + Safe), \emph{w/o ACI} (Causal + static Offline-CP + Safe), and \emph{w/o Safe-Proj} (Causal + PtO). Metrics include normalized net-load RMSE (\%), voltage-space coverage (\%), radius $q_t$ (mp.u., 1~mp.u. = 0.001~p.u.), step violation rate (any bus outside $[0.95, 1.05]$~p.u.), bus violation rate, PV curtailment (\%), RMS reactive power (MVAr), and single-thread CPU latency (ms/step).
+
+\section{Results and Discussion}
+\subsection{Main Comparison on IEEE~33-Bus}
+Table~\ref{tab:main33} reports three-seed results. In the Normal regime, voltages stay inside $[0.95, 1.05]$~p.u. (0.0\% violations). ERM baselines edge slightly ahead in RMSE (5.9\% to 6.1\%) because spurious proxies remain informative in-distribution. CausalConformal-Edge matches at 6.1\% RMSE with 94.0\% coverage (6.3~mp.u. radius) and 0.10~ms/step latency.
+
+\begin{table*}[t]
+\centering
+\caption{Three-Seed Results (Mean $\pm$ Std) on IEEE~33-Bus Feeder Under Normal and Distribution-Shift Regimes}
+\label{tab:main33}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Method & RMSE (\%) & Cov. (\%) & Rad. (mp.u.) & Step V. (\%) & Bus V. (\%) & Curt. (\%) & Lat. (ms) \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Normal Regime (In-Distribution)}} \\
+No Control & 6.1 $\pm$ 0.3 & n/a & 0.0 & 0.0 $\pm$ 0.0 & 0.00 $\pm$ 0.00 & 0.00 & 0.00 \\
+IEEE-1547 Droop \cite{ieee1547} & 6.1 $\pm$ 0.3 & n/a & 0.0 & 0.0 $\pm$ 0.0 & 0.00 $\pm$ 0.00 & 0.00 & 0.01 \\
+CNN-BiLSTM + PtO & 5.9 $\pm$ 0.3 & n/a & 0.0 & 0.0 $\pm$ 0.0 & 0.00 $\pm$ 0.00 & 0.00 & 0.09 \\
+PatchTST + PtO \cite{nie2023patchtst} & 6.1 $\pm$ 0.3 & n/a & 0.0 & 0.0 $\pm$ 0.0 & 0.00 $\pm$ 0.00 & 0.00 & 0.09 \\
+PatchTST + Offline-CP & 6.1 $\pm$ 0.3 & 90.8 $\pm$ 4.8 & 5.2 $\pm$ 0.3 & 0.0 $\pm$ 0.0 & 0.00 $\pm$ 0.00 & 0.00 & 0.09 \\
+\textbf{CausalConformal-Edge (Ours)} & 6.1 $\pm$ 0.3 & \textbf{94.0 $\pm$ 0.1} & 6.3 $\pm$ 0.4 & \textbf{0.0 $\pm$ 0.0} & \textbf{0.00 $\pm$ 0.00} & \textbf{0.00} & 0.10 \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Distribution Shift Regime (2$\times$ PV, Heatwave, EV Surge, Reversed Proxies)}} \\
+No Control & 26.1 $\pm$ 1.9 & n/a & 0.0 & 27.8 $\pm$ 2.5 & 9.11 $\pm$ 1.06 & 0.00 & 0.00 \\
+IEEE-1547 Droop \cite{ieee1547} & 26.1 $\pm$ 1.9 & n/a & 0.0 & 15.9 $\pm$ 3.2 & 3.37 $\pm$ 0.86 & 0.00 & 0.01 \\
+CNN-BiLSTM + PtO & 38.8 $\pm$ 3.0 & n/a & 0.0 & 27.8 $\pm$ 2.5 & 8.22 $\pm$ 0.91 & 0.00 & 0.28 \\
+PatchTST + PtO \cite{nie2023patchtst} & 43.5 $\pm$ 4.3 & n/a & 0.0 & 27.8 $\pm$ 2.5 & 8.55 $\pm$ 1.18 & 0.00 & 0.23 \\
+PatchTST + Offline-CP & 43.5 $\pm$ 4.3 & 29.8 $\pm$ 2.4 & 5.2 $\pm$ 0.3 & 27.8 $\pm$ 2.4 & 7.43 $\pm$ 1.21 & 0.00 & 0.31 \\
+\textbf{CausalConformal-Edge (Ours)} & \textbf{26.1 $\pm$ 1.9} & \textbf{92.2 $\pm$ 0.2} & 31.4 $\pm$ 3.7 & \textbf{3.4 $\pm$ 1.6} & \textbf{0.40 $\pm$ 0.18} & 2.72 $\pm$ 2.48 & 0.46 \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Ablation Study on IEEE~33-Bus Shift}} \\
+w/o Causal (ERM + ACI + Safe) & 30.9 $\pm$ 2.8 & 92.1 $\pm$ 0.6 & 36.7 $\pm$ 4.7 & 4.9 $\pm$ 2.0 & 0.72 $\pm$ 0.41 & 5.88 $\pm$ 3.01 & 0.42 \\
+w/o ACI (Causal + OffCP + Safe) & 26.1 $\pm$ 1.9 & 43.6 $\pm$ 4.9 & 5.6 $\pm$ 0.1 & 23.6 $\pm$ 1.0 & 5.16 $\pm$ 0.83 & 0.00 & 0.35 \\
+w/o Safe-Proj (Causal + PtO) & 26.1 $\pm$ 1.9 & n/a & 0.0 & 27.7 $\pm$ 2.4 & 7.62 $\pm$ 0.39 & 0.00 & 0.27 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Under Distribution Shift, PatchTST and CNN-BiLSTM degrade sharply to 43.5\% and 38.8\% RMSE, leaving step violations unchanged at 27.8\%. Even static conformal prediction on PatchTST collapses to 29.8\% coverage (5.2~mp.u. radius) and fails to protect the feeder. Damped IEEE-1547 droop cuts violations significantly yet still leaves 15.9\% step violations (3.37\% bus violations, max deviation 0.019~p.u.). \textbf{CausalConformal-Edge} holds RMSE at 26.1\% (40\% below PatchTST), maintains 92.2\% coverage ($\pm 0.2\%$), and reduces step violations to \textbf{3.4\%} (below the 5\% target $\alpha$) and bus violations to \textbf{0.40\%} (23$\times$ lower than no control and 8.4$\times$ lower than droop), with 0.010~p.u.\ max deviation, 2.72\% curtailment, and 0.094~MVAr RMS reactive power.
+
+Fig.~\ref{fig:traj} shows the shift onset clearly: No Control and PatchTST+PtO breach both voltage limits repeatedly, whereas CausalConformal-Edge keeps the feeder envelope inside $[0.95, 1.05]$~p.u. Its 12-hour rolling coverage rebounds rapidly to 95\%, while Offline-CP plunges below 10\%.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{../results/figures/fig2_shift_trajectory.pdf}
+\caption{IEEE~33-bus trajectory across shift onset (seed 42). (a) Feeder min/max AC voltage envelope across 32 monitored buses. (b) Twelve-hour rolling coverage of static Offline-CP vs.\ online ACI (target 95\%).}
+\label{fig:traj}
+\end{figure}
+
+\subsection{Ablation Study and Causal Gate Interpretability}
+Table~\ref{tab:main33} and Fig.~\ref{fig:ablation}(a) show that every module matters. Dropping causal invariance (\emph{w/o Causal}) raises shift RMSE from 26.1\% to 30.9\% and widens the ACI radius from 31.4 to 36.7~mp.u., more than doubling PV curtailment (\textbf{5.88\% vs.\ 2.72\%}) and lifting step violations from 3.4\% to 4.9\%. Dropping ACI (\emph{w/o ACI}) collapses coverage to 43.6\% and raises step violations to 23.6\%. Dropping safe projection (\emph{w/o Safe-Proj}) leaves 27.7\% violations. Fig.~\ref{fig:ablation}(b) verifies interpretability: without labels indicating which channels are spurious, the gate drives the tariff proxy to \textbf{0.03 $\pm$ 0.00} and suppresses mobility to 0.22 $\pm$ 0.15, while preserving irradiance (0.70), $\cos$(hour) (0.74), net-load lag (0.65), temperature (0.60), and EV profile (0.58).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{../results/figures/fig3_ablation_comparison.pdf}
+\caption{IEEE~33-bus ablations and interpretability (3 seeds). (a) Step voltage violation rate under shift vs.\ the 5\% target $\alpha$. (b) Learned causal gates separating physical drivers (green) from spurious proxies (orange).}
+\label{fig:ablation}
+\end{figure*}
+
+\subsection{Scalability on 179-Bus MV Oberrhein and Edge Latency}
+Table~\ref{tab:oberrhein} tests scalability on the 179-bus MV Oberrhein grid under shift. CausalConformal-Edge again outperforms PatchTST (29.7\% vs.\ 48.6\% RMSE) and CNN-BiLSTM (37.1\%), suppresses the tariff gate to 0.03 and mobility to 0.10, holds 92.1\% coverage (vs.\ 24.7\% for Offline-CP), and cuts bus violations from 1.31\% to 0.41\% (step violations from 19.9\% to 7.0\%) in \textbf{0.61~ms/step}. Notably, damped IEEE-1547 droop reaches 2.3\% step violations with zero curtailment on this grid because baseline excursions are milder (1.31\% vs.\ 9.11\% bus violations on IEEE~33-bus) and 20 local inverters act directly on voltage. Our single global ACI radius (34.9~mp.u.) reacts conservatively to rare tail events across 178 buses, adding 0.33~MVAr RMS reactive effort and 4.8\% curtailment; zonal conformal radii can tighten this trade-off on large grids.
+
+\begin{table}[t]
+\centering
+\caption{Three-Seed Shift Results on 179-Bus MV Oberrhein Grid}
+\label{tab:oberrhein}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & RMSE & Cov. & StepV & BusV & Curt. & Lat. \\
+ & (\%) & (\%) & (\%) & (\%) & (\%) & (ms) \\
+\midrule
+No Control & 29.7 & n/a & 19.9 & 1.31 & 0.00 & 0.00 \\
+IEEE-1547 Droop \cite{ieee1547} & 29.7 & n/a & \textbf{2.3} & \textbf{0.12} & 0.00 & 0.01 \\
+CNN-BiLSTM + PtO & 37.1 & n/a & 19.9 & 1.31 & 0.00 & 0.09 \\
+PatchTST + PtO \cite{nie2023patchtst} & 48.6 & n/a & 19.9 & 1.31 & 0.00 & 0.09 \\
+PatchTST + Off-CP & 48.6 & 24.7 & 19.9 & 1.31 & 0.00 & 0.09 \\
+\textbf{Ours (Full)} & \textbf{29.7} & \textbf{92.1} & 7.0 & 0.41 & 4.81 & 0.61 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:edge} summarizes the edge deployability trade-off on IEEE~33-bus. Requiring only \textbf{29.9~KB} (0.054~ms inference plus 0.406~ms QP = \textbf{0.46~ms total}), CausalConformal-Edge is smaller than both CNN-BiLSTM (45.7~KB) and PatchTST (101.2~KB) and is the only AI method operating below the 5\% safety line, leaving massive headroom inside a 15-minute (900,000~ms) dispatch cycle.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\columnwidth]{../results/figures/fig4_edge_efficiency.pdf}
+\caption{Edge deployability trade-off on IEEE~33-bus under shift. Bubble area reflects model size (KB). CausalConformal-Edge stays below the 5\% safety target using 30~KB and 0.46~ms per step.}
+\label{fig:edge}
+\end{figure}
+
+\section{Conclusion and Future Work}
+CausalConformal-Edge addresses two linked failures of AI-based voltage control in distribution grids: forecast breakdown from spurious correlations and missing safety bounds under non-stationary drift. Combining a gated multi-environment causal encoder, scalar voltage-space ACI, and warm-started LinDistFlow projection keeps nodal voltages safe in under 1~ms on one CPU thread. On IEEE~33-bus under shift, it reduces RMSE to 26.1\%, maintains 92.2\% coverage, lowers step violations from 27.8\% to 3.4\% (beating damped IEEE-1547 droop at 15.9\%), and cuts curtailment by over half relative to a non-causal ERM ablation. Future work will explore zonal conformal scores to reduce conservatism on large grids, federated causal training across substations \cite{venkataramanan2023der,badr2023privacy}, fault-tolerant and Byzantine-resilient aggregation \cite{chang2024practical,liu2025byzantine}, and embedded ARM hardware-in-the-loop tests.
+
+\section*{Reproducibility and AI Use Disclosure}
+All simulation scripts, model code, and figure generators use fixed seeds (42, 43, 44) in Python~3.12 with PyTorch and \emph{pandapower}, requiring no private data. AI tools assisted only with the language editing, and the authors take full responsibility for all methods, results, and scientific claims.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
